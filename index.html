@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Finder · 뜨는 채널 찾기</title>
+  <meta name="description" content="구독자 대비 조회수가 높은 뜨는 유튜브 채널을 7일 이내 최신 데이터로 발견하세요." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" role="status" aria-live="polite">
+    <div class="spinner"></div>
+    <div class="loading-text">뜨는 채널 분석 중...</div>
+  </div>
+
+  <!-- API Key Modal -->
+  <div id="api-key-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-overlay"></div>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title">🔑 YouTube API 키 설정</h2>
+        <button id="close-modal-btn" aria-label="닫기">✕</button>
+      </div>
+      <p class="modal-desc">
+        이 앱은 <strong>YouTube Data API v3</strong>를 사용합니다.<br>
+        API 키는 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>에서 무료로 발급받을 수 있으며,
+        내 브라우저에만 저장됩니다.
+      </p>
+      <div class="modal-input-wrap">
+        <input
+          id="api-key-input"
+          type="password"
+          placeholder="AIza..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="YouTube API 키 입력"
+        />
+        <button id="save-key-btn">저장</button>
+      </div>
+      <div style="margin-bottom:10px">
+        <span id="key-status-badge" style="display:none;font-size:0.78rem;color:#2ed573;background:rgba(46,213,115,0.12);border:1px solid rgba(46,213,115,0.3);padding:3px 10px;border-radius:20px;"></span>
+      </div>
+      <p class="modal-note">
+        🔒 키는 이 기기의 localStorage에 저장됩니다.<br>
+        <span style="opacity:0.7">영구 저장하려면 <code>config.js</code>의 <code>DEFAULT_API_KEY</code>에 직접 입력하세요.</span>
+      </p>
+    </div>
+  </div>
+
+  <div class="app-wrapper">
+
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo">
+        <div class="logo-icon">📡</div>
+        <div class="logo-text">
+          <h1>YouTube Finder</h1>
+          <p>뜨는 채널을 가장 빠르게 발견하세요</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="open-settings-btn" aria-label="API 키 설정">⚙️ API 키 설정</button>
+      </div>
+    </header>
+
+    <!-- Search -->
+    <section class="search-section" aria-label="채널 검색">
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input
+          id="search-input"
+          type="search"
+          placeholder="키워드 입력 (예: vlog, 게임, 먹방, study …)"
+          aria-label="검색 키워드"
+          autocomplete="off"
+        />
+      </div>
+      <button id="search-btn" aria-label="검색">
+        <span>🚀</span> 트렌드 탐색
+      </button>
+    </section>
+
+    <!-- Error Banner -->
+    <div id="error-banner" role="alert" aria-live="assertive">
+      <span>⚠️</span>
+      <span id="error-msg"></span>
+    </div>
+
+    <!-- Filters -->
+    <section class="filter-panel" aria-label="검색 필터">
+      <!-- Days -->
+      <div class="filter-group">
+        <label class="filter-label" for="days-filter">📅 기간</label>
+        <select id="days-filter" aria-label="기간 선택">
+          <option value="1">최근 24시간</option>
+          <option value="7" selected>최근 7일</option>
+          <option value="14">최근 14일</option>
+          <option value="30">최근 30일</option>
+        </select>
+      </div>
+
+      <!-- Language -->
+      <div class="filter-group">
+        <label class="filter-label" for="language-filter">🌏 언어</label>
+        <select id="language-filter" aria-label="언어 선택">
+          <option value="">전체</option>
+          <option value="ko">🇰🇷 한국어</option>
+          <option value="en">🇺🇸 영어</option>
+          <option value="ja">🇯🇵 일본어</option>
+          <option value="zh">🇹🇼 중국어</option>
+          <option value="es">🇪🇸 스페인어</option>
+          <option value="fr">🇫🇷 프랑스어</option>
+        </select>
+      </div>
+
+      <!-- Category -->
+      <div class="filter-group">
+        <label class="filter-label" for="category-filter">🎬 카테고리</label>
+        <select id="category-filter" aria-label="카테고리 선택">
+          <!-- Populated by app.js -->
+        </select>
+      </div>
+
+      <!-- Sort -->
+      <div class="filter-group">
+        <label class="filter-label" for="sort-select">↕️ 정렬</label>
+        <select id="sort-select" aria-label="정렬 기준 선택">
+          <option value="score">트렌드 스코어 순</option>
+          <option value="views">조회수 높은 순</option>
+          <option value="ratio">조회/구독 비율 순</option>
+          <option value="velocity">성장 속도 순</option>
+          <option value="subs_asc">구독자 적은 순 (숨은 보석)</option>
+        </select>
+      </div>
+
+      <!-- Rising Star Toggle -->
+      <div class="toggle-group">
+        <label class="toggle-label-text" for="rising-only-toggle">🌟 라이징스타만</label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="rising-only-toggle" aria-label="라이징스타만 표시" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Result Count -->
+    <div class="result-info">
+      <span id="result-count" aria-live="polite"></span>
+    </div>
+
+    <!-- Card Grid -->
+    <main id="card-grid" aria-label="채널 목록">
+      <!-- Placeholder before first search -->
+      <div class="empty-state">
+        <div class="empty-icon">🚀</div>
+        <p>키워드를 입력하거나 바로 <strong>트렌드 탐색</strong>을 눌러보세요!<br>
+           구독자 대비 조회수가 폭발적인 채널을 발견할 수 있어요.</p>
+      </div>
+    </main>
+
+  </div><!-- /.app-wrapper -->
+
+  <!-- Scripts -->
+  <script src="config.js"></script>
+  <script src="scorer.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
