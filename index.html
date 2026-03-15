@@ -67,6 +67,21 @@
       </div>
     </header>
 
+    <!-- Tab Navigation -->
+    <nav class="tab-nav" role="tablist">
+      <button class="tab-btn active" id="tab-finder" role="tab" aria-selected="true" aria-controls="panel-finder">
+        📡 채널 탐색
+      </button>
+      <button class="tab-btn" id="tab-downloader" role="tab" aria-selected="false" aria-controls="panel-downloader">
+        ⬇️ 영상 다운로드
+      </button>
+      <!-- Server status pill -->
+      <div class="server-status" id="server-status" title="로컬 다운로드 서버 상태">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-label">서버 확인 중...</span>
+      </div>
+    </nav>
+
     <!-- Search -->
     <section class="search-section" aria-label="채널 검색">
       <div class="search-wrap">
@@ -163,6 +178,74 @@
     </main>
 
   </div><!-- /.app-wrapper -->
+
+  <!-- ═══ DOWNLOAD TAB PANEL ═══════════════════════════════════ -->
+  <div id="panel-downloader" class="tab-panel" hidden aria-labelledby="tab-downloader">
+    <div class="app-wrapper">
+
+      <!-- URL Input -->
+      <section class="dl-input-section">
+        <div class="dl-input-wrap">
+          <span class="dl-input-icon">🔗</span>
+          <input
+            id="dl-url-input"
+            type="url"
+            placeholder="YouTube, 인스타, 틱톡, 샤오홍슈 링크 붙여넣기..."
+            autocomplete="off"
+            aria-label="영상 URL 입력"
+          />
+          <button id="dl-info-btn">영상 정보 확인</button>
+        </div>
+      </section>
+
+      <!-- Supported Platforms -->
+      <div class="platform-badges">
+        <span class="platform-badge yt">▶ YouTube</span>
+        <span class="platform-badge ig">📷 Instagram</span>
+        <span class="platform-badge tt">🎵 TikTok</span>
+        <span class="platform-badge xhs">📕 샤오홍슈</span>
+      </div>
+
+      <!-- Error -->
+      <div id="dl-error-banner" class="dl-error" role="alert" aria-live="assertive" hidden>
+        <span>⚠️</span><span id="dl-error-msg"></span>
+      </div>
+
+      <!-- Video Info Card -->
+      <div id="dl-info-card" class="dl-info-card" hidden>
+        <img id="dl-thumbnail" class="dl-thumbnail" src="" alt="썸네일" />
+        <div class="dl-info-meta">
+          <div class="dl-info-title" id="dl-title"></div>
+          <div class="dl-info-uploader" id="dl-uploader"></div>
+          <div class="dl-info-platform" id="dl-platform-badge"></div>
+
+          <div class="dl-format-row">
+            <select id="dl-format-select" aria-label="다운로드 화질 선택">
+              <option value="">최고 화질 (기본)</option>
+            </select>
+            <button id="dl-download-btn">⬇️ 다운로드</button>
+          </div>
+          <div class="dl-save-note">💾 저장 위치: ~/Downloads/YouTubeFinder/</div>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div id="dl-progress" class="dl-progress" hidden>
+        <div class="dl-spinner"></div>
+        <div class="dl-progress-text">다운로드 중... (영상 길이에 따라 수분 소요)</div>
+      </div>
+
+      <!-- Server offline warning -->
+      <div id="dl-server-warn" class="dl-server-warn">
+        <div class="warn-icon">⚡</div>
+        <h3>다운로드 서버가 꺼져 있어요</h3>
+        <p>터미널에서 아래 명령어를 실행해 서버를 켜주세요:</p>
+        <div class="dl-code-block">cd "<span id="server-path-hint"></span>"<br>./start_server.sh</div>
+        <p class="warn-sub">서버를 켜면 이 안내가 자동으로 사라져요.</p>
+      </div>
+
+    </div>
+  </div>
 
   <!-- Scripts -->
   <script src="config.js"></script>

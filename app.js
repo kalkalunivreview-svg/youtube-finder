@@ -363,7 +363,248 @@ class App {
   }
 }
 
+// ══════════════════════════════════════════════
+// Downloader - 영상 다운로드 탭 로직
+// ══════════════════════════════════════════════
+class Downloader {
+  constructor() {
+    this.SERVER = 'http://localhost:8765';
+    this.isLoading = false;
+    this.currentInfo = null;
+    this._initDOM();
+    this._bindEvents();
+    this._pollServerStatus();
+  }
+
+  _initDOM() {
+    this.els = {
+      urlInput:      document.getElementById('dl-url-input'),
+      infoBtn:       document.getElementById('dl-info-btn'),
+      infoCard:      document.getElementById('dl-info-card'),
+      thumbnail:     document.getElementById('dl-thumbnail'),
+      title:         document.getElementById('dl-title'),
+      uploader:      document.getElementById('dl-uploader'),
+      platformBadge: document.getElementById('dl-platform-badge'),
+      formatSelect:  document.getElementById('dl-format-select'),
+      downloadBtn:   document.getElementById('dl-download-btn'),
+      progress:      document.getElementById('dl-progress'),
+      errorBanner:   document.getElementById('dl-error-banner'),
+      errorMsg:      document.getElementById('dl-error-msg'),
+      serverWarn:    document.getElementById('dl-server-warn'),
+      serverPathHint:document.getElementById('server-path-hint'),
+      statusDot:     document.getElementById('status-dot'),
+      statusLabel:   document.getElementById('status-label'),
+    };
+
+    // Fill in path hint for the server warn block
+    if (this.els.serverPathHint) {
+      this.els.serverPathHint.textContent = '~/Library/CloudStorage/…/youtubefider';
+    }
+  }
+
+  _bindEvents() {
+    this.els.infoBtn.addEventListener('click', () => this._fetchInfo());
+    this.els.urlInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') this._fetchInfo();
+    });
+    this.els.downloadBtn.addEventListener('click', () => this._download());
+  }
+
+  // ── Server health polling ──────────────────────────────────────────
+  _pollServerStatus() {
+    const check = async () => {
+      try {
+        const res = await fetch(`${this.SERVER}/api/health`, { signal: AbortSignal.timeout(2000) });
+        const online = res.ok;
+        this._setServerStatus(online);
+      } catch {
+        this._setServerStatus(false);
+      }
+    };
+    check();
+    setInterval(check, 5000); // check every 5s
+  }
+
+  _setServerStatus(online) {
+    const dot   = this.els.statusDot;
+    const label = this.els.statusLabel;
+    const warn  = this.els.serverWarn;
+
+    if (online) {
+      dot.className = 'status-dot online';
+      label.textContent = '서버 실행 중';
+      if (warn) warn.hidden = true;
+    } else {
+      dot.className = 'status-dot offline';
+      label.textContent = '서버 꺼짐';
+      if (warn) warn.hidden = false;
+      this.els.infoCard.hidden = true;
+    }
+  }
+
+  // ── Fetch video info ───────────────────────────────────────────────
+  async _fetchInfo() {
+    const url = this.els.urlInput.value.trim();
+    if (!url) return;
+    if (this.isLoading) return;
+
+    this._showError(null);
+    this.els.infoCard.hidden = true;
+    this._setLoading(true, 'info');
+
+    try {
+      const res = await fetch(`${this.SERVER}/api/info`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '오류 발생');
+
+      this.currentInfo = { url, ...data };
+      this._renderInfoCard(data);
+    } catch (err) {
+      if (err.name === 'TypeError') {
+        this._showError('서버에 연결할 수 없어요. start_server.sh를 실행했는지 확인하세요.');
+      } else {
+        this._showError(err.message);
+      }
+    } finally {
+      this._setLoading(false, 'info');
+    }
+  }
+
+  _renderInfoCard(info) {
+    this.els.thumbnail.src = info.thumbnail || '';
+    this.els.title.textContent = info.title || '제목 없음';
+    this.els.uploader.textContent = `👤 ${info.uploader || '업로더 불명'}`;
+
+    const platformEmoji = {
+      youtube: '▶ YouTube', instagram: '📷 Instagram',
+      tiktok: '🎵 TikTok', xiaohongshu: '📕 샤오홍슈',
+      twitter: '𝕏 Twitter/X', facebook: 'Facebook',
+    };
+    this.els.platformBadge.textContent = platformEmoji[info.platform] || info.platform;
+
+    // Populate formats
+    const sel = this.els.formatSelect;
+    sel.innerHTML = '';
+    (info.formats || [{ format_id: '', label: '최고 화질 (기본)', ext: 'mp4' }]).forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f.format_id;
+      opt.textContent = f.label;
+      sel.appendChild(opt);
+    });
+
+    this.els.infoCard.hidden = false;
+    this.els.serverWarn.hidden = true;
+  }
+
+  // ── Download ───────────────────────────────────────────────────────
+  async _download() {
+    if (!this.currentInfo) return;
+    if (this.isLoading) return;
+
+    const formatId = this.els.formatSelect.value;
+    this._showError(null);
+    this._setLoading(true, 'download');
+
+    try {
+      const res = await fetch(`${this.SERVER}/api/download`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: this.currentInfo.url, format_id: formatId }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `다운로드 실패 (${res.status})`);
+      }
+
+      // Trigger browser file download
+      const blob = await res.blob();
+      const contentDisposition = res.headers.get('Content-Disposition') || '';
+      const match = contentDisposition.match(/filename="?([^"]+)"?/);
+      const filename = match ? decodeURIComponent(match[1]) : 'video.mp4';
+
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+
+      this._showToast('다운로드 완료 ✓');
+    } catch (err) {
+      this._showError(err.message);
+    } finally {
+      this._setLoading(false, 'download');
+    }
+  }
+
+  _setLoading(val, type) {
+    this.isLoading = val;
+    this.els.infoBtn.disabled = val;
+    this.els.downloadBtn.disabled = val;
+    this.els.progress.hidden = !(val && type === 'download');
+    if (val && type === 'download') this.els.infoCard.hidden = true;
+    if (!val && this.currentInfo)  this.els.infoCard.hidden = false;
+  }
+
+  _showError(msg) {
+    if (msg) {
+      this.els.errorMsg.textContent = msg;
+      this.els.errorBanner.hidden = false;
+    } else {
+      this.els.errorBanner.hidden = true;
+    }
+  }
+
+  _showToast(msg) {
+    window.app?._showToast(msg);
+  }
+}
+
+// ══════════════════════════════════════════════
+// Tab switching
+// ══════════════════════════════════════════════
+function initTabs() {
+  const tabFinder     = document.getElementById('tab-finder');
+  const tabDownloader = document.getElementById('tab-downloader');
+  const panelFinder   = document.getElementById('panel-finder') || document.querySelector('.app-wrapper');
+  const panelDl       = document.getElementById('panel-downloader');
+
+  // Wrap the finder content in a panel if not already done
+  // (index.html already has panel-finder via the app-wrapper wrapping)
+
+  tabFinder.addEventListener('click', () => {
+    tabFinder.classList.add('active');
+    tabDownloader.classList.remove('active');
+    tabFinder.setAttribute('aria-selected', 'true');
+    tabDownloader.setAttribute('aria-selected', 'false');
+    // show finder, hide downloader
+    document.querySelectorAll('.search-section, .filter-panel, .result-info, #card-grid, #error-banner')
+      .forEach(el => el.hidden = false);
+    panelDl.hidden = true;
+  });
+
+  tabDownloader.addEventListener('click', () => {
+    tabDownloader.classList.add('active');
+    tabFinder.classList.remove('active');
+    tabDownloader.setAttribute('aria-selected', 'true');
+    tabFinder.setAttribute('aria-selected', 'false');
+    // hide finder panels, show downloader
+    document.querySelectorAll('.search-section, .filter-panel, .result-info, #card-grid, #error-banner')
+      .forEach(el => el.hidden = true);
+    panelDl.hidden = false;
+  });
+}
+
 // Bootstrap
 window.addEventListener('DOMContentLoaded', () => {
   window.app = new App();
+  window.downloader = new Downloader();
+  initTabs();
 });

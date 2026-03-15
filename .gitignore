@@ -9,3 +9,8 @@
 .vscode/
 .idea/
 *.swp
+
+# Python virtual environment (local only, do not push)
+server_venv/
+__pycache__/
+*.pyc
